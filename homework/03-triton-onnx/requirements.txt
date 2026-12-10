@@ -1,0 +1,12 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.10.0+cpu
+torchvision==0.25.0+cpu
+timm==1.0.22
+huggingface-hub==0.36.2
+safetensors==0.7.0
+onnx==1.20.1
+onnxscript==0.6.0
+onnxruntime==1.23.2
+ultralytics-thop==2.0.18
+numpy==2.2.6
+Pillow==11.3.0
