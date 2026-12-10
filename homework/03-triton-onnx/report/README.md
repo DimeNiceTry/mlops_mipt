@@ -56,7 +56,7 @@ docker run -d --rm --name hw03-triton --network hw03-network \
   --shm-size=256m -p 127.0.0.1:8000:8000 \
   --mount "type=bind,source=$PWD/model_repository,target=/models,readonly" \
   hw03-triton tritonserver --model-repository=/models
-curl -f http://127.0.0.1:8000/v2/models/ensemble/ready
+curl --fail --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/v2/models/ensemble/ready
 python sanity_check.py
 
 docker run --rm --network hw03-network \
@@ -64,10 +64,22 @@ docker run --rm --network hw03-network \
   nvcr.io/nvidia/tritonserver:25.08-py3-sdk \
   perf_analyzer -m ensemble -i http -u hw03-triton:8000 -b 1 \
   --input-data /work/inputs.json --concurrency-range 1:4:3 --percentile=95 \
+  --measurement-interval 10000 --stability-percentage 30 \
   -f /work/report/results.csv
 docker stop hw03-triton
 ```
 
+Сетевая проверка на CPU через Triton 2.60.0 вернула тензор `[1, 1024]` с максимальным отличием `0.000e+00` от локального ONNX Runtime. В Docker использовались бинарники и бэкенды из образа Triton 25.08 на базе Ubuntu 24.04. Замеры сняты Perf Analyzer 2.60.0 на Intel Core i5-9300H, с одним JPEG в каждом запросе и пятью прогревочными запросами перед запуском.
+
+| Одновременных запросов | Пропускная способность, объектов/с | Клиентский p95, мс |
+|---:|---:|---:|
+| 1 | 106,233 | 14,354 |
+| 4 | 159,033 | 38,224 |
+
+С четырьмя запросами сервис обработал примерно на 50% больше объектов в секунду. Клиентский p95 вырос в 2,66 раза. Среднее ожидание в очереди ансамбля выросло с 0,143 до 14,043 мс. [Исходные замеры](results.csv)
+
+При первом прогоне с окнами по 5 секунд замер для четырёх запросов не стабилизировался. В итоговом прогоне для обоих режимов использованы окна по 10 секунд и порог стабилизации 30%.
+
 ## Статус проверки
 
-С помощью Codex проверены экспорт с закреплёнными весами, совпадение выходов PyTorch и ONNX Runtime, декодирование JPEG и отклонение PNG и некорректного base64. Формат HTTP-запроса и разбор ответа проверены с локальным тестовым сервером.
+С помощью Codex проверены экспорт с закреплёнными весами, совпадение выходов PyTorch, ONNX Runtime и Triton, декодирование JPEG и отклонение PNG и некорректного base64. Прогон Perf Analyzer сохранил замеры для обоих режимов.
